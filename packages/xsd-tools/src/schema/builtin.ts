@@ -1,7 +1,14 @@
 import type { XsRestriction, XsSchema } from './types.js';
+import { checkLexical, toNumber } from './lexical.js';
 
 // how a value of a built-in xs:* type is represented in javascript
-export type BuiltinKind = 'string' | 'integer' | 'decimal' | 'boolean' | 'date' | 'dateTime';
+export type BuiltinKind = 'string' | 'integer' | 'decimal' | 'float' | 'boolean' | 'date' | 'time' | 'dateTime';
+
+// dates and times keep their local part and timezone apart, since a javascript Date can neither hold
+// a date without a time nor keep a timezone offset. the local parts are iso 8601 strings, tz is Z or ±hh:mm
+export type XsDate = { date: string, tz?: string };
+export type XsTime = { time: string, tz?: string };
+export type XsDateTime = { dateTime: string, tz?: string };
 
 // the value space of built-in types, as defined by the xsd spec
 const builtinTypes: Record<string, ResolvedType> = {
@@ -19,10 +26,11 @@ const builtinTypes: Record<string, ResolvedType> = {
   'xs:unsignedShort': { kind: 'integer', minInclusive: 0, maxInclusive: 65535 },
   'xs:unsignedByte': { kind: 'integer', minInclusive: 0, maxInclusive: 255 },
   'xs:decimal': { kind: 'decimal' },
-  'xs:float': { kind: 'decimal' },
-  'xs:double': { kind: 'decimal' },
+  'xs:float': { kind: 'float' },
+  'xs:double': { kind: 'float' },
   'xs:boolean': { kind: 'boolean' },
   'xs:date': { kind: 'date' },
+  'xs:time': { kind: 'time' },
   'xs:dateTime': { kind: 'dateTime' },
   'xs:language': { kind: 'string', patterns: ['[a-zA-Z]{1,8}(-[a-zA-Z0-9]{1,8})*'] },
 };
@@ -65,6 +73,22 @@ export function resolveType(type: string, xsSchema: XsSchema, seen = new Set<str
   return resolveRestriction(xsSimpleType.xsRestriction, xsSchema, seen);
 }
 
+// bounds are in the lexical space of the base type, so they can be dates or INF as well as decimals.
+// only numeric bounds are enforced, bounds of other kinds such as dates are ignored
+function toBound(value: string, kind: BuiltinKind, facet: string): number | undefined {
+  if (kind !== 'integer' && kind !== 'decimal' && kind !== 'float') {
+    return undefined;
+  }
+
+  const error = checkLexical(value, kind);
+
+  if (error !== undefined) {
+    throw new Error(`invalid ${facet}: ${error}`);
+  }
+
+  return toNumber(value);
+}
+
 // facets are inherited from the base type, patterns of every derivation step apply and ranges only narrow
 export function resolveRestriction(xsRestriction: XsRestriction, xsSchema: XsSchema, seen = new Set<string>()): ResolvedType {
   const resolved = { ...resolveType(xsRestriction['@base'], xsSchema, seen) };
@@ -93,12 +117,16 @@ export function resolveRestriction(xsRestriction: XsRestriction, xsSchema: XsSch
     resolved.fractionDigits = xsRestriction.xsFractionDigits['@value'];
   }
 
-  if (xsRestriction.xsMinInclusive) {
-    resolved.minInclusive = Math.max(xsRestriction.xsMinInclusive['@value'], resolved.minInclusive ?? -Infinity);
+  const minInclusive = xsRestriction.xsMinInclusive && toBound(xsRestriction.xsMinInclusive['@value'], resolved.kind, 'minInclusive');
+
+  if (minInclusive !== undefined) {
+    resolved.minInclusive = Math.max(minInclusive, resolved.minInclusive ?? -Infinity);
   }
 
-  if (xsRestriction.xsMaxInclusive) {
-    resolved.maxInclusive = Math.min(xsRestriction.xsMaxInclusive['@value'], resolved.maxInclusive ?? Infinity);
+  const maxInclusive = xsRestriction.xsMaxInclusive && toBound(xsRestriction.xsMaxInclusive['@value'], resolved.kind, 'maxInclusive');
+
+  if (maxInclusive !== undefined) {
+    resolved.maxInclusive = Math.min(maxInclusive, resolved.maxInclusive ?? Infinity);
   }
 
   return resolved;
