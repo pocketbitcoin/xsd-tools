@@ -323,7 +323,7 @@ export const schema: XsSchema = {
     },
     xsAttribute: [{
       '@name': 'value',
-      '@type': 'xs:decimal',
+      '@type': 'xs:string',
       '@use': 'required',
     }],
     xsAttributeGroup: [],
@@ -334,7 +334,7 @@ export const schema: XsSchema = {
     },
     xsAttribute: [{
       '@name': 'value',
-      '@type': 'xs:decimal',
+      '@type': 'xs:string',
       '@use': 'required',
     }],
     xsAttributeGroup: [],

@@ -77,11 +77,11 @@ export type XsTotalDigits = {
 };
 
 export type XsMinInclusive = {
-  '@value': number,
+  '@value': string,
 };
 
 export type XsMaxInclusive = {
-  '@value': number,
+  '@value': string,
 };
 
 export type XsPattern = {

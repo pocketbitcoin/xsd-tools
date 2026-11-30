@@ -1,4 +1,4 @@
-import { checkFacets, resolveRestriction, resolveType, splitTimezone, type ResolvedType, type XsRestriction, type XsSchema } from '../schema/index.js';
+import { checkFacets, isTimezone, resolveRestriction, resolveType, splitTimezone, type ResolvedType, type XsRestriction, type XsSchema } from '../schema/index.js';
 import { SerializationError } from './error.js';
 
 // inverse of parseText in parser/simple-type.ts
@@ -58,6 +58,11 @@ function formatTemporal(value: unknown, kind: 'date' | 'time' | 'dateTime', path
 
   if (typeof local !== 'string' || (tz !== undefined && typeof tz !== 'string')) {
     throw new SerializationError(`expected { ${kind}: string, tz?: string }, got ${JSON.stringify(value)}`, path);
+  }
+
+  // checked on its own, since checkFacets only sees local and tz joined and could take part of one for the other
+  if (tz !== undefined && !isTimezone(tz)) {
+    throw new SerializationError(`expected tz to be Z or ±hh:mm, got ${JSON.stringify(tz)}`, path);
   }
 
   // a timezone belongs in tz, not at the end of the local part

@@ -15,6 +15,12 @@ const date = new RegExp(`^${year}-${monthDay}${timezone}?$`);
 const dateTime = new RegExp(`^${year}-${monthDay}T${time}${timezone}?$`);
 const timeOfDay = new RegExp(`^${time}${timezone}?$`);
 const trailingTimezone = /(?:Z|[+-][0-9]{2}:[0-9]{2})$/;
+const timezoneOnly = new RegExp(`^${timezone}$`);
+
+// whether text is a timezone on its own, as in the tz of XsDate, XsTime and XsDateTime
+export function isTimezone(text: string): boolean {
+  return timezoneOnly.test(text);
+}
 
 // splits a date, time or dateTime into its local part and timezone, as returned by the parser
 export function splitTimezone(text: string): { value: string, tz?: string } {

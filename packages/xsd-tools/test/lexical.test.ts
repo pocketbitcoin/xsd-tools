@@ -146,6 +146,9 @@ test('rejects invalid dates and times when serializing', () => {
   invalid({ Day: { date: '2024-02-30' } });
   invalid({ Day: { date: '2024-01-01', tz: '+1' } });
   invalid({ Day: { date: '2024-01-01', tz: 1 } });
+  invalid({ Day: { date: '2024-01-01', tz: '' } });
+  invalid({ Stamp: { dateTime: '2024-01-01', tz: 'T12:00:00Z' } });
+  invalid({ Time: { time: '12:34', tz: ':56Z' } });
   invalid({ Day: { date: '2024-01-01+01:00' } });
   invalid({ Day: { date: '2024-01-01T00:00:00', tz: 'Z' } });
   invalid({ Day: { dateTime: '2024-01-01' } });
@@ -171,4 +174,27 @@ test('formats special float values', () => {
   assert.match(format(NaN), /<value>NaN<\/value>/);
   assert.match(format(1e-7), /<value>0.0000001<\/value>/);
   assert.ok(Number.isNaN((parse(fromString('<value>NaN</value>'), floats) as any).value));
+});
+
+test('accepts bounds in the lexical space of the base type', () => {
+  const schema = (base: string, min: string, max: string) => parse(fromString(`<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+    <xs:simpleType name="T"><xs:restriction base="${base}"><xs:minInclusive value="${min}"/><xs:maxInclusive value="${max}"/></xs:restriction></xs:simpleType>
+    <xs:element name="v" type="T"/>
+  </xs:schema>`)) as { xsSchema: XsSchema };
+  const value = (xsSchema: XsSchema, text: string) => (parse(fromString(`<v>${text}</v>`), xsSchema) as any).v;
+
+  const { xsSchema: ratio } = schema('xs:double', '-1e3', 'INF');
+
+  assert.equal(value(ratio, '1e300'), 1e300);
+  assert.equal(value(ratio, 'INF'), Infinity);
+  assert.throws(() => value(ratio, '-1001'), ValidationError);
+
+  // bounds of dates are not enforced, but must not break the schema
+  const { xsSchema: day } = schema('xs:date', '2024-01-01', '2024-12-31Z');
+
+  assert.deepEqual(value(day, '2024-06-01'), { date: '2024-06-01' });
+
+  const { xsSchema: count } = schema('xs:integer', '1', 'abc');
+
+  assert.throws(() => value(count, '1'), /invalid maxInclusive: expected integer, got abc/);
 });
